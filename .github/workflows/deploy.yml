@@ -75,6 +75,12 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             VERSION=${{ steps.bump.outputs.new_tag }}
+          # Push a plain single-platform manifest, not an image index. With
+          # attestations on, the index's per-platform manifests are untagged,
+          # so the cleanup job's delete-only-untagged-versions deletes them
+          # and every tag ends up pointing at a manifest that 404s.
+          provenance: false
+          sbom: false
 
   cleanup:
     runs-on: ubuntu-latest

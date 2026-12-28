@@ -1,62 +1,73 @@
 # Video Gallery
 
-Go web server that browses/streams a personal video library stored in a single
-cloud storage bucket, organized as `Category/Gallery/Video.ext` (+ optional
-same-basename `.jpg`/`.png` thumbnail). Stdlib `net/http` + Cobra CLI + Pug
-templates. No database — the bucket listing is the source of truth, cached
-in-memory for 5 minutes.
+A Go web server that shows a personal video library kept in one cloud storage
+bucket, laid out as `Category/Gallery/Video.ext` with an optional thumbnail of
+the same name. Standard library `net/http`, a Cobra CLI, Pug templates. There
+is no database: the bucket listing is the source of truth, cached in memory for
+5 minutes. This repository is **public**.
 
 ## Commands
 
 ```bash
 make build            # go build ./...
 make test             # go test ./...
-make frontend-build   # npm install + npm run build (SCSS -> public/styles.css)
+make frontend-build   # npm install, then SCSS -> public/styles.css
+go test ./internal/application -run TestGalleryStubs   # one test
+SECRET_KEY=dev BUCKET_NAME=your-bucket go run . serve  # from the repo root
 ```
 
-Tests use in-memory fakes of the domain interfaces (see
-`internal/application/fakes_test.go`) — no cloud credentials needed. The
-handler tests `chdir` to the repo root because templates load from
-`./assets/templates`. `TestExtractFrame` skips when `ffmpeg` isn't installed.
+Tests need no cloud credentials. `ffmpeg` is needed for thumbnails; its one
+test is skipped without it. Every variable and flag is in the
+[README](README.md#container-image).
 
-## Architecture
+## Layout
 
-DDD-ish layout, seamed around `internal/domain/gallery/repository.go`'s
-`StorageRepository` interface:
+- `cmd/`: the CLI; `serve_cmd.go` wires everything and registers the routes.
+- `internal/domain/gallery/`: entities, the bucket layout (`media.go`) and the
+  interfaces (`repository.go`). Imports nothing from the layers below.
+- `internal/application/`: gallery listing, thumbnails, posters.
+- `internal/infrastructure/`: `gcs/`, `r2/`, `ffmpeg/`, `tmdb/`.
+- `pkg/handlers/`, `pkg/config/`: HTTP handlers, settings from the environment.
+- `assets/`, `public/`: templates and SCSS; static files and the compiled CSS.
+- `build/`: the Dockerfile. `schemas/`: the feed's JSON Schema, for people
+  writing a client. `api/`: a sample request. `terraform/`: an example Cloud
+  Run module, not the real infrastructure.
 
-- `internal/domain/gallery/` — entities (`Video`, `Gallery`, `Category`), interface contracts (`StorageRepository`, `VideoProcessor`, `MoviePosterClient`), and the bucket-layout rules in `media.go` (supported extensions, `ParseObjectPath`, `ThumbnailPathFor`, and the `WorkDir` temp directory repositories are confined to)
-- `internal/application/` — use-case services (`GalleryService`, `ThumbnailService`, `PosterService`)
-- `internal/infrastructure/gcs/`, `internal/infrastructure/r2/` — the two `StorageRepository` implementations (see Storage Backends below)
-- `internal/infrastructure/ffmpeg/`, `internal/infrastructure/tmdb/` — thumbnail extraction, movie poster lookup
-- `pkg/handlers/` — HTTP handlers; `pkg/config/` — env-var config loader
-- `cmd/serve_cmd.go` — wires everything together, including backend selection
+## Specs
 
-## Storage Backends
+Read a part's `spec.md` (what it does) and `design.md` (how it is built and
+why) before changing it, and update them in the same commit. New detail goes
+there, not here.
 
-Selected via `STORAGE_BACKEND` (`gcs`, the default, or `r2`), both implementing
-the same `gallery.StorageRepository` interface so the rest of the app is
-backend-agnostic. Adding a third backend means implementing that interface and
-adding a case in `cmd/serve_cmd.go`'s `newStorageRepository`.
+| Spec | Read it before |
+| --- | --- |
+| [gallery-listing](openspec/specs/gallery-listing/) | changing the bucket layout, pairing, sorting, the cache or gallery addresses |
+| [storage-backends](openspec/specs/storage-backends/) | touching `gcs/` or `r2/`, signed URLs or temporary files, or adding a backend |
+| [routes](openspec/specs/routes/) | adding a route, changing the feed, a security header or a setting |
+| [thumbnail-generation](openspec/specs/thumbnail-generation/) | changing frame extraction, movie posters or the admin API |
+| [pages](openspec/specs/pages/) | editing a template, its script or the styles |
+| [releases](openspec/specs/releases/) | changing a workflow or the Dockerfile, or wondering what a push starts |
 
-- `gcs` — Google Cloud Storage, auth via Application Default Credentials. Needs only `BUCKET_NAME`.
-- `r2` — Cloudflare R2 via its S3-compatible API, auth via static credentials. Needs `BUCKET_NAME`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`.
+## Rules
 
-Both backends serve media via time-limited presigned/signed GET URLs generated
-per-request (never public buckets) — the browser fetches media directly from
-the bucket, bypassing this app entirely.
+- The secret key in the address is the only access control. Register anything
+  private through `secret(...)` in `newRouter`, and never log or link the key.
+- Check every bucket path from a request with `isValidObjectPath`.
+- Never fetch an address taken from a request: poster addresses are built from
+  TMDb's own answers.
+- Changing `galleryHash` breaks every gallery link already shared.
+- The JSON tags in `entity.go` are the feed's format, which other apps read.
+- Buckets stay private and media goes straight from the bucket to the browser,
+  through signed URLs. Never proxy it.
+- `public/styles.css` is generated but committed, and every page includes it.
+  Rebuild and commit it with an SCSS change.
+- A push to `master` that touches code, `assets/` or any file at the root,
+  this one and `README.md` included, publishes a version, which is then
+  deployed.
+- No deploy credentials or deploy steps here: the repository is public, and
+  the sibling `terraform-base` repository deploys it.
 
-## Deployment
+## Before committing
 
-This repo is **public** and does not deploy itself — no deploy step in its own
-GitHub Actions. `.github/workflows/deploy.yml` only builds and pushes a
-version-tagged image to `ghcr.io/eveenendaal/video-gallery`. Actual deployment
-(to Cloudflare Workers+Containers) is orchestrated entirely from the sibling
-`terraform-base` repo, which polls this repo's release tags and owns all
-deploy credentials — see that repo's `CLAUDE.md` and
-`.github/workflows/deploy-video-gallery.yml`. The `terraform/` directory here
-is a stale example copy, not the real infrastructure.
-
-## Environment Variables
-
-See `README.md` for the full list (`SECRET_KEY`, `BUCKET_NAME`, `PORT`,
-`TMDB_API_KEY`, `STORAGE_BACKEND` + R2-specific vars).
+`gofmt -l .` prints nothing, `go vet ./...` is clean and `make test` passes.
+Pull requests need the `Test` check.

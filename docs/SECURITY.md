@@ -25,8 +25,10 @@ Access to the gallery and admin pages is controlled entirely by the
 - Always serve the application behind HTTPS — the secret key is part of every
   URL.
 - Treat gallery URLs as capability links: anyone with a link can view that
-  gallery and its videos until the signed URLs expire (24 hours). Gallery
-  stubs are intentionally short (4 characters) to keep links shareable, so
-  they can be discovered by enumerating the /gallery/ namespace.
+  gallery and its videos until the `SECRET_KEY` changes or the gallery is
+  renamed. The signed media URLs on the page expire after 24 hours, but every
+  visit gets URLs made recently. Gallery stubs are 16 characters (about
+  96 bits) derived from the gallery name and the secret key, so they can't
+  practically be found by enumerating the /gallery/ namespace.
 - The GCS bucket should remain private; the application only exposes content
   through time-limited signed URLs.

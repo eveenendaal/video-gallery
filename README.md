@@ -174,7 +174,7 @@ The application supports two interchangeable storage backends behind the same `B
 
 #### Google Cloud Storage (`STORAGE_BACKEND=gcs`, default)
 
-Uses Application Default Credentials — no extra environment variables needed beyond `BUCKET_NAME`. Locally, run `gcloud auth login --update-adc` and mount `~/.config/gcloud` into the container.
+Uses Application Default Credentials — no extra environment variables needed beyond `BUCKET_NAME`. Locally, run `gcloud auth login --update-adc` and mount `~/.config/gcloud` into the container. The credentials must belong to, or impersonate, a service account: a personal login can list the bucket but can't sign media URLs, and every video is then left out.
 
 #### Cloudflare R2 (`STORAGE_BACKEND=r2`)
 
@@ -212,7 +212,7 @@ docker run -p 8080:8080 \
   ghcr.io/eveenendaal/video-gallery:latest
 ```
 
-You need to configure the environment variables listed above and set up default GCP credentials. Install the [Google Cloud SDK](https://cloud.google.com/sdk/) and run `gcloud auth login --update-adc`. Then mount the credentials directory into the container as shown above.
+You need to configure the environment variables listed above and set up default GCP credentials. Install the [Google Cloud SDK](https://cloud.google.com/sdk/) and run `gcloud auth login --update-adc`. Then mount the credentials directory into the container as shown above. See [Google Cloud Storage](#google-cloud-storage-storage_backendgcs-default) for why a personal login isn't enough to play videos.
 
 ### Storage Bucket
 The application assumes the Storage Bucket is stored as follows:

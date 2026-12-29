@@ -25,9 +25,10 @@ There is no login and no session. What the admin API does is in
 [thumbnail-generation](../thumbnail-generation/design.md); how a gallery's hash
 is made is in [gallery-listing](../gallery-listing/design.md).
 
-Use only letters and digits in a secret key. It becomes part of a
-`http.ServeMux` pattern: a space or a brace makes the server panic at start,
-and a `?` or `#` gives addresses no browser can reach.
+Letters and digits are the safest secret key. The key becomes part of a
+`http.ServeMux` pattern, so `patternKey` escapes a part of it that holds a
+space, tab or brace, which the mux would otherwise panic on. A `?` or `#` still
+gives addresses no browser can reach.
 
 Keep the empty `public/index.html`: without it the file server would answer `/`
 with a list of what is in `public/`.

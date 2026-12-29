@@ -60,6 +60,33 @@ func TestRouterRequiresSecretKey(t *testing.T) {
 	}
 }
 
+func TestRouterAcceptsAwkwardSecretKeys(t *testing.T) {
+	// Each key, and the path a browser sends for a link containing it.
+	for key, sent := range map[string]string{
+		"plain-key_1":  "plain-key_1",
+		"my key":       "my%20key",
+		"a\tb":         "a%09b",
+		"a{b":          "a%7Bb",
+		"{key}":        "%7Bkey%7D",
+		"50% {off}":    "50%25%20%7Boff%7D",
+		"nested/my {k": "nested/my%20%7Bk",
+		"a%41b":        "a%41b", // already decoded before escaping was added
+	} {
+		t.Run(key, func(t *testing.T) {
+			gallerySvc := application.NewGalleryService(nil, key)
+			admin := handlers.NewAdminHandlers(gallerySvc, nil, nil, key)
+			mux := newRouter(key, handlers.NewGalleryHandlers(gallerySvc), admin)
+
+			path := "/" + sent + "/admin/api/clear-thumbnail"
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+			if rec.Code != http.StatusMethodNotAllowed {
+				t.Errorf("%s: status %d, want %d", path, rec.Code, http.StatusMethodNotAllowed)
+			}
+		})
+	}
+}
+
 func TestNewStorageRepository(t *testing.T) {
 	ctx := context.Background()
 

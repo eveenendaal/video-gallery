@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
+	"strings"
 	"time"
 
 	"cloud.google.com/go/storage"
@@ -84,7 +86,7 @@ func newRouter(secretKey string, pages *handlers.GalleryHandlers, admin *handler
 	mux.HandleFunc("/gallery/", pages.PageHandler)
 
 	secret := func(path string, h http.HandlerFunc) {
-		mux.HandleFunc("/"+secretKey+path, h)
+		mux.HandleFunc("/"+patternKey(secretKey)+path, h)
 	}
 	secret("/index", pages.IndexHandler)
 	secret("/feed", pages.FeedHandler)
@@ -96,6 +98,21 @@ func newRouter(secretKey string, pages *handlers.GalleryHandlers, admin *handler
 	secret("/admin/api/fetch-movie-poster", admin.FetchMoviePosterHandler)
 	secret("/admin/api/search-movie-poster", admin.SearchMoviePosterHandler)
 	return mux
+}
+
+// patternKey writes the secret key for use in a ServeMux pattern, where a space,
+// tab or brace would be read as syntax and panic. The mux unescapes literal
+// segments, so escaping such a segment still matches the key itself. Other
+// segments are left alone: an escape in them has always been decoded, and links
+// shared that way must keep working.
+func patternKey(secretKey string) string {
+	segments := strings.Split(secretKey, "/")
+	for i, segment := range segments {
+		if strings.ContainsAny(segment, " \t{") {
+			segments[i] = url.PathEscape(segment)
+		}
+	}
+	return strings.Join(segments, "/")
 }
 
 // newStorageRepository constructs the StorageRepository implementation selected by cfg.StorageBackend

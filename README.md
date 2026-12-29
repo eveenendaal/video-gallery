@@ -69,7 +69,7 @@ The interface will show real-time progress of each operation and automatically r
 
 ## Feed Schema
 
-`GET /{SECRET_KEY}/feed` returns a JSON array of galleries. The formal JSON Schema lives in [`schemas/video-gallery-feed-schema.json`](schemas/video-gallery-feed-schema.json). Video `url` and `thumbnail` values are signed URLs valid for 24 hours; `thumbnail` is omitted when a video has none.
+`GET /{SECRET_KEY}/feed` returns a JSON array of galleries. The formal JSON Schema lives in [`schemas/video-gallery-feed-schema.json`](schemas/video-gallery-feed-schema.json). Video `url` and `thumbnail` values are signed URLs valid for 24 hours; `thumbnail` is omitted when a video has none. An empty library is `[]`; when the bucket can't be read the answer is a `503`, so keep what you have and try again.
 
 ### Feed Example
 

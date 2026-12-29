@@ -60,8 +60,13 @@ func NewAdminHandlers(
 // AdminHandler handles requests for the admin page
 func (h *AdminHandlers) AdminHandler(w http.ResponseWriter, _ *http.Request) {
 	log.Println("Generating Admin Page")
+	categories, err := h.galleryService.GetCategories()
+	if err != nil {
+		storageUnavailable(w)
+		return
+	}
 	renderTemplate(w, "admin.pug", Admin{
-		Categories: h.galleryService.GetCategories(),
+		Categories: categories,
 		SecretKey:  h.secretKey,
 	})
 }

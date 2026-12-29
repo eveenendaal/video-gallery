@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"log"
 	"sort"
@@ -22,6 +23,14 @@ const (
 	signedURLExpiry = 24 * time.Hour
 )
 
+var (
+	// ErrGalleryNotFound means no gallery has the requested stub
+	ErrGalleryNotFound = errors.New("gallery not found")
+	// ErrStorageUnavailable means the library couldn't be read, which is not
+	// the same as it being empty
+	ErrStorageUnavailable = errors.New("storage unavailable")
+)
+
 // GalleryService handles gallery and video retrieval with caching
 type GalleryService struct {
 	repo      gallery.StorageRepository
@@ -38,11 +47,16 @@ func NewGalleryService(repo gallery.StorageRepository, secretKey string) *Galler
 }
 
 // GetCategories returns all categories with their galleries, sorted by name
-func (s *GalleryService) GetCategories() []gallery.Category {
+func (s *GalleryService) GetCategories() ([]gallery.Category, error) {
 	var categories []gallery.Category
 	index := make(map[string]int)
 
-	for _, g := range s.GetGalleries() {
+	galleries, err := s.GetGalleries()
+	if err != nil {
+		return nil, err
+	}
+
+	for _, g := range galleries {
 		i, ok := index[g.Category]
 		if !ok {
 			i = len(categories)
@@ -55,28 +69,38 @@ func (s *GalleryService) GetCategories() []gallery.Category {
 	sort.Slice(categories, func(i, j int) bool {
 		return naturalLess(categories[i].Name, categories[j].Name)
 	})
-	return categories
+	return categories, nil
 }
 
 // GetGallery returns a gallery by its stub
 func (s *GalleryService) GetGallery(stub string) (gallery.Gallery, error) {
-	for _, g := range s.GetGalleries() {
+	galleries, err := s.GetGalleries()
+	if err != nil {
+		return gallery.Gallery{}, err
+	}
+	for _, g := range galleries {
 		if g.Stub == stub {
 			return g, nil
 		}
 	}
-	return gallery.Gallery{}, fmt.Errorf("gallery not found: %s", stub)
+	return gallery.Gallery{}, fmt.Errorf("%w: %s", ErrGalleryNotFound, stub)
 }
 
 // GetGalleries returns all galleries with their videos, sorted by name.
 // Galleries are keyed by name alone (matching the stub hash, which existing
 // shared links depend on), so same-named galleries in different categories
 // are merged under the first category seen.
-func (s *GalleryService) GetGalleries() []gallery.Gallery {
-	var galleries []gallery.Gallery
+func (s *GalleryService) GetGalleries() ([]gallery.Gallery, error) {
+	videos, err := s.GetVideos()
+	if err != nil {
+		return nil, err
+	}
+
+	// Not nil, so that an empty library encodes as [] rather than null
+	galleries := []gallery.Gallery{}
 	index := make(map[string]int)
 
-	for _, video := range s.GetVideos() {
+	for _, video := range videos {
 		i, ok := index[video.Gallery]
 		if !ok {
 			i = len(galleries)
@@ -93,7 +117,7 @@ func (s *GalleryService) GetGalleries() []gallery.Gallery {
 	sort.Slice(galleries, func(i, j int) bool {
 		return naturalLess(galleries[i].Name, galleries[j].Name)
 	})
-	return galleries
+	return galleries, nil
 }
 
 // galleryHash derives a gallery's URL stub from its name salted with the secret
@@ -106,12 +130,12 @@ func (s *GalleryService) galleryHash(galleryName string) string {
 }
 
 // GetVideos returns all videos from storage, cached for videoCacheTTL
-func (s *GalleryService) GetVideos() []gallery.Video {
+func (s *GalleryService) GetVideos() ([]gallery.Video, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	if s.videos != nil && time.Now().Before(s.videosUntil) {
-		return s.videos
+		return s.videos, nil
 	}
 
 	log.Println("Listing videos from storage")
@@ -121,18 +145,24 @@ func (s *GalleryService) GetVideos() []gallery.Video {
 	objects, err := s.repo.ListObjects(ctx)
 	if err != nil {
 		log.Printf("Failed to list storage objects: %v", err)
-		return []gallery.Video{}
+		return nil, fmt.Errorf("%w: %w", ErrStorageUnavailable, err)
 	}
 
-	s.videos = s.buildVideos(ctx, objects)
+	videos, err := s.buildVideos(ctx, objects)
+	if err != nil {
+		return nil, err
+	}
+	s.videos = videos
 	s.videosUntil = time.Now().Add(videoCacheTTL)
-	return s.videos
+	return s.videos, nil
 }
 
 // buildVideos pairs each video object with its same-basename thumbnail image
-// and signs URLs for both.
-func (s *GalleryService) buildVideos(ctx context.Context, objects []gallery.StorageObject) []gallery.Video {
+// and signs URLs for both. It fails only if there is media and none of it can
+// be signed.
+func (s *GalleryService) buildVideos(ctx context.Context, objects []gallery.StorageObject) ([]gallery.Video, error) {
 	videosByBase := make(map[string]*gallery.Video)
+	var signErr error
 
 	for _, obj := range objects {
 		p, ok := gallery.ParseObjectPath(obj.Name)
@@ -147,6 +177,7 @@ func (s *GalleryService) buildVideos(ctx context.Context, objects []gallery.Stor
 		signedURL, err := s.repo.GetSignedURL(ctx, obj.Name, signedURLExpiry)
 		if err != nil {
 			log.Printf("Error creating signed URL for %s: %v", obj.Name, err)
+			signErr = err
 			continue
 		}
 
@@ -170,6 +201,10 @@ func (s *GalleryService) buildVideos(ctx context.Context, objects []gallery.Stor
 		}
 	}
 
+	if len(videosByBase) == 0 && signErr != nil {
+		return nil, fmt.Errorf("%w: %w", ErrStorageUnavailable, signErr)
+	}
+
 	videos := make([]gallery.Video, 0, len(videosByBase))
 	for _, video := range videosByBase {
 		videos = append(videos, *video)
@@ -177,7 +212,7 @@ func (s *GalleryService) buildVideos(ctx context.Context, objects []gallery.Stor
 	sort.Slice(videos, func(i, j int) bool {
 		return naturalLess(videos[i].Name, videos[j].Name)
 	})
-	return videos
+	return videos, nil
 }
 
 // InvalidateCache clears the video cache so subsequent reads fetch fresh data

@@ -42,7 +42,7 @@ func TestGenerateThumbnail(t *testing.T) {
 	if !slices.IsSorted(progress.steps) || progress.steps[len(progress.steps)-1] != 100 {
 		t.Errorf("progress should increase to 100, got %v", progress.steps)
 	}
-	if v := gallerySvc.GetVideos(); v[0].Thumbnail == nil {
+	if v, _ := gallerySvc.GetVideos(); v[0].Thumbnail == nil {
 		t.Error("cache should be invalidated so the new thumbnail shows up")
 	}
 	assertNoTempFiles(t, before)

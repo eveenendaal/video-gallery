@@ -152,7 +152,8 @@ func TestIndexAndGalleryPages(t *testing.T) {
 		t.Fatalf("index: status %d body %s", rec.Code, rec.Body)
 	}
 
-	g, _ := svc.GetGallery(svc.GetGalleries()[1].Stub)
+	all, _ := svc.GetGalleries()
+	g, _ := svc.GetGallery(all[1].Stub)
 	rec = serve(pages.PageHandler, http.MethodGet, g.Stub+"?utm=x", "")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Film") {
 		t.Errorf("gallery page: status %d body %s", rec.Code, rec.Body)
@@ -298,5 +299,49 @@ func TestSearchMoviePosterHandlerReturnsEmptyArray(t *testing.T) {
 	rec := serve(admin.SearchMoviePosterHandler, http.MethodGet, "/x?movieTitle=Nothing", "")
 	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "[]" {
 		t.Errorf("status %d body %q, want 200 []", rec.Code, rec.Body)
+	}
+}
+
+// downRepo is a bucket that can't be listed
+type downRepo struct{ memRepo }
+
+func (downRepo) ListObjects(context.Context) ([]gallery.StorageObject, error) {
+	return nil, errors.New("bucket unreachable")
+}
+
+// unsignableRepo lists its objects but can't sign a URL for any of them
+type unsignableRepo struct{ memRepo }
+
+func (unsignableRepo) GetSignedURL(context.Context, string, time.Duration) (string, error) {
+	return "", errors.New("no signing key")
+}
+
+func TestEmptyLibraryFeedIsAnEmptyArray(t *testing.T) {
+	pages, _, _ := newTestHandlers(memRepo{})
+	rec := serve(pages.FeedHandler, http.MethodGet, "/secret/feed", "")
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "[]" {
+		t.Errorf("status %d body %q, want 200 []", rec.Code, rec.Body)
+	}
+}
+
+func TestStorageFailureIsNotAnEmptyLibrary(t *testing.T) {
+	for name, repo := range map[string]gallery.StorageRepository{
+		"listing": downRepo{sampleRepo()},
+		"signing": unsignableRepo{sampleRepo()},
+	} {
+		svc := application.NewGalleryService(repo, "secret")
+		pages := NewGalleryHandlers(svc)
+		admin := NewAdminHandlers(svc, nil, nil, "secret")
+		for target, h := range map[string]http.HandlerFunc{
+			"/secret/feed":     pages.FeedHandler,
+			"/secret/index":    pages.IndexHandler,
+			"/gallery/unknown": pages.PageHandler,
+			"/secret/admin":    admin.AdminHandler,
+		} {
+			rec := serve(h, http.MethodGet, target, "")
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Errorf("%s failure, %s: status %d body %q, want 503", name, target, rec.Code, rec.Body)
+			}
+		}
 	}
 }

@@ -47,8 +47,9 @@ read the feed: the README shows an example and names one. Clients should
 recognise a video by its gallery and name, since its URL changes with each
 listing.
 
-An empty library, or a bucket that can't be listed, encodes as `null` rather
-than `[]`.
+An empty library encodes as `[]`. A bucket that can't be read is a 503 with a
+plain text body, never `[]`: clients replace what they hold with the feed, so
+an empty one would wipe their library.
 
 `schemas/video-gallery-feed-schema.json` describes the feed for people writing
 a client. No code or test reads it, so change it by hand along with the format.

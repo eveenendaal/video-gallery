@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"path/filepath"
@@ -33,25 +34,46 @@ func NewGalleryHandlers(svc *application.GalleryService) *GalleryHandlers {
 // IndexHandler handles requests for the gallery index page
 func (h *GalleryHandlers) IndexHandler(w http.ResponseWriter, _ *http.Request) {
 	log.Println("Generating Index")
-	renderTemplate(w, "index.pug", Index{Categories: h.galleryService.GetCategories()})
+	categories, err := h.galleryService.GetCategories()
+	if err != nil {
+		storageUnavailable(w)
+		return
+	}
+	renderTemplate(w, "index.pug", Index{Categories: categories})
 }
 
 // FeedHandler handles requests for the gallery feed (JSON)
 func (h *GalleryHandlers) FeedHandler(w http.ResponseWriter, _ *http.Request) {
 	log.Println("Generating Feed")
-	writeJSON(w, h.galleryService.GetGalleries())
+	galleries, err := h.galleryService.GetGalleries()
+	if err != nil {
+		storageUnavailable(w)
+		return
+	}
+	writeJSON(w, galleries)
 }
 
 // PageHandler handles requests for individual gallery pages
 func (h *GalleryHandlers) PageHandler(w http.ResponseWriter, r *http.Request) {
 	g, err := h.galleryService.GetGallery(r.URL.Path)
-	if err != nil {
+	if errors.Is(err, application.ErrGalleryNotFound) {
 		log.Printf("Gallery not found: %s", r.URL.Path)
 		http.NotFound(w, r)
 		return
 	}
+	if err != nil {
+		storageUnavailable(w)
+		return
+	}
 	log.Printf("Generating Gallery Page: %s", r.URL.Path)
 	renderTemplate(w, "gallery.pug", g)
+}
+
+// storageUnavailable answers when the library can't be read. An error status
+// keeps clients from taking the failure for an empty library. The cause is
+// logged where it happens and not sent to the caller.
+func storageUnavailable(w http.ResponseWriter) {
+	http.Error(w, "Storage unavailable, try again", http.StatusServiceUnavailable)
 }
 
 // renderTemplate compiles and executes the named pug template. Templates are

@@ -19,7 +19,7 @@ func TestGetVideosPairsVideosWithThumbnails(t *testing.T) {
 	)
 	svc := NewGalleryService(repo, "secret")
 
-	videos := svc.GetVideos()
+	videos, _ := svc.GetVideos()
 	if len(videos) != 2 {
 		t.Fatalf("expected 2 videos, got %d: %+v", len(videos), videos)
 	}
@@ -46,7 +46,7 @@ func TestGetVideosKeepsSameNamedVideosInDifferentGalleriesApart(t *testing.T) {
 		"Home/Alice/Birthday.jpg",
 		"Home/Bob/Birthday.mp4",
 	)
-	videos := NewGalleryService(repo, "secret").GetVideos()
+	videos, _ := NewGalleryService(repo, "secret").GetVideos()
 	if len(videos) != 2 {
 		t.Fatalf("expected 2 distinct videos, got %d: %+v", len(videos), videos)
 	}
@@ -70,7 +70,7 @@ func TestGetVideosSkipsObjectsThatFailToSign(t *testing.T) {
 	repo := newFakeRepo("Movies/Classics/A.mp4", "Movies/Classics/B.mp4")
 	repo.failOn["Movies/Classics/B.mp4"] = errors.New("boom")
 
-	videos := NewGalleryService(repo, "secret").GetVideos()
+	videos, _ := NewGalleryService(repo, "secret").GetVideos()
 	if len(videos) != 1 || videos[0].Name != "A" {
 		t.Fatalf("expected only A, got %+v", videos)
 	}
@@ -98,12 +98,12 @@ func TestGetVideosListErrorIsNotCached(t *testing.T) {
 	repo.listErr = errors.New("unavailable")
 	svc := NewGalleryService(repo, "secret")
 
-	if videos := svc.GetVideos(); videos == nil || len(videos) != 0 {
-		t.Fatalf("expected empty non-nil slice on error, got %#v", videos)
+	if videos, err := svc.GetVideos(); !errors.Is(err, ErrStorageUnavailable) {
+		t.Fatalf("expected ErrStorageUnavailable, got %+v, %v", videos, err)
 	}
 
 	repo.listErr = nil
-	if videos := svc.GetVideos(); len(videos) != 1 {
+	if videos, _ := svc.GetVideos(); len(videos) != 1 {
 		t.Fatalf("expected recovery after error, got %+v", videos)
 	}
 }
@@ -117,7 +117,7 @@ func TestGetGalleriesAndCategories(t *testing.T) {
 	)
 	svc := NewGalleryService(repo, "secret")
 
-	galleries := svc.GetGalleries()
+	galleries, _ := svc.GetGalleries()
 	var names []string
 	for _, g := range galleries {
 		names = append(names, g.Name)
@@ -132,7 +132,7 @@ func TestGetGalleriesAndCategories(t *testing.T) {
 		t.Errorf("unexpected Sequels gallery: %+v", sequels)
 	}
 
-	categories := svc.GetCategories()
+	categories, _ := svc.GetCategories()
 	if len(categories) != 2 || categories[0].Name != "Home" || categories[1].Name != "Movies" {
 		t.Fatalf("unexpected categories: %+v", categories)
 	}
@@ -145,7 +145,7 @@ func TestGalleryStubs(t *testing.T) {
 	repo := newFakeRepo("Home/Alice/Clip.mp4", "Home/Bob/Clip.mp4")
 	svc := NewGalleryService(repo, "secret")
 
-	galleries := svc.GetGalleries()
+	galleries, _ := svc.GetGalleries()
 	alice, bob := galleries[0], galleries[1]
 
 	if !strings.HasPrefix(alice.Stub, "/gallery/") || len(alice.Stub) != len("/gallery/")+16 {

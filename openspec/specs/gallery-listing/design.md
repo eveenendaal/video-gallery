@@ -22,8 +22,9 @@ hand out expired links.
 
 `GetVideos` holds its mutex while it lists the bucket (30 seconds at most), so
 requests that arrive during a listing wait for it instead of starting another.
-A failed listing returns an empty, non-nil slice and isn't cached. The feed and
-the pages still answer 200, so only the log shows the failure.
+A failed listing returns `ErrStorageUnavailable` and isn't cached, and so does a
+listing whose media can't be signed at all. The index, admin, gallery pages and
+feed answer it with a 503; the cause is only in the log.
 
 `galleryHash` is the first 16 base64url characters (about 96 bits) of the
 SHA-256 of the gallery's name followed by the secret key. It leaves the

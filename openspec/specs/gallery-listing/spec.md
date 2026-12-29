@@ -67,9 +67,14 @@ A listing SHALL be reused for 5 minutes. A thumbnail change made through the adm
 
 ### Requirement: Storage failures
 
-When the bucket can't be listed, the application SHALL answer as if the library were empty and try again on the next request. An object whose URL can't be signed MUST be left out without affecting the others.
+When the bucket can't be listed, or it holds media and no URL can be signed, the application SHALL answer 503 rather than as if the library were empty, and try again on the next request. A single object whose URL can't be signed MUST be left out without affecting the others.
 
 #### Scenario: A short outage
 
 - **WHEN** one listing fails and the next request's succeeds
-- **THEN** that next request shows the whole library
+- **THEN** the first request gets a 503 and the next shows the whole library
+
+#### Scenario: An empty bucket
+
+- **WHEN** the bucket can be listed and holds no media
+- **THEN** the library is shown as empty, with status 200

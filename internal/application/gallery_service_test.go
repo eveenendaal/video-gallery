@@ -197,3 +197,29 @@ func TestNaturalLess(t *testing.T) {
 		t.Error("naturalLess must be irreflexive")
 	}
 }
+
+func TestGetVideosKeepsSameNamedVideos(t *testing.T) {
+	repo := newFakeRepo(
+		"Movies/Classics/Film.mov",
+		"Movies/Classics/Film.mp4",
+		"Movies/Classics/Film.jpg",
+	)
+	videos, err := NewGalleryService(repo, "secret").GetVideos()
+
+	if err != nil || len(videos) != 2 {
+		t.Fatalf("videos = %d (%v), want 2", len(videos), err)
+	}
+	// The video listed last keeps the plain name, which players know it by
+	for i, want := range []struct{ name, path string }{
+		{"Film", "Movies/Classics/Film.mp4"},
+		{"Film (mov)", "Movies/Classics/Film.mov"},
+	} {
+		v := videos[i]
+		if v.Name != want.name || v.VideoPath != want.path {
+			t.Errorf("video %d = %q at %q, want %q at %q", i, v.Name, v.VideoPath, want.name, want.path)
+		}
+		if v.ThumbnailPath != "Movies/Classics/Film.jpg" || v.Thumbnail == nil {
+			t.Errorf("video %q has thumbnail %q, want the shared one", v.Name, v.ThumbnailPath)
+		}
+	}
+}

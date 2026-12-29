@@ -19,6 +19,14 @@ The library SHALL be exactly what the bucket holds. An object counts only at `Ca
 
 A video's thumbnail SHALL be the image in the same folder with the same name apart from the extension. A video without one MUST still be listed.
 
+Videos in one folder that differ only in extension SHALL each be listed, sharing that thumbnail. The last by path keeps the name; each other one MUST add its extension, as in `Film (mov)`.
+
+#### Scenario: Two formats of one video
+
+- **WHEN** a gallery holds `Film.mov`, `Film.mp4` and `Film.jpg`
+- **THEN** `Film` plays the `.mp4` and `Film (mov)` plays the `.mov`
+- **AND** both show the thumbnail
+
 #### Scenario: Same name in another gallery
 
 - **WHEN** two galleries each have `Birthday.mp4` and only one has `Birthday.jpg`

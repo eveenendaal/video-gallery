@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -158,10 +160,14 @@ func (s *GalleryService) GetVideos() ([]gallery.Video, error) {
 }
 
 // buildVideos pairs each video object with its same-basename thumbnail image
-// and signs URLs for both. It fails only if there is media and none of it can
-// be signed.
+// and signs URLs for both. An image without a video is listed with no URL. It
+// fails only if there is media and none of it can be signed.
 func (s *GalleryService) buildVideos(ctx context.Context, objects []gallery.StorageObject) ([]gallery.Video, error) {
-	videosByBase := make(map[string]*gallery.Video)
+	type pair struct {
+		video gallery.Video // name, place and thumbnail
+		clips []gallery.Video
+	}
+	pairs := make(map[string]*pair)
 	var signErr error
 
 	for _, obj := range objects {
@@ -182,32 +188,48 @@ func (s *GalleryService) buildVideos(ctx context.Context, objects []gallery.Stor
 		}
 
 		base := gallery.StripExt(obj.Name)
-		video, ok := videosByBase[base]
+		entry, ok := pairs[base]
 		if !ok {
-			video = &gallery.Video{
+			entry = &pair{video: gallery.Video{
 				Name:     gallery.StripExt(p.File),
 				Category: p.Category,
 				Gallery:  p.Gallery,
-			}
-			videosByBase[base] = video
+			}}
+			pairs[base] = entry
 		}
 
 		if isVideo {
-			video.Url = signedURL
-			video.VideoPath = obj.Name
+			entry.clips = append(entry.clips, gallery.Video{Url: signedURL, VideoPath: obj.Name})
 		} else {
-			video.Thumbnail = &signedURL
-			video.ThumbnailPath = obj.Name
+			entry.video.Thumbnail = &signedURL
+			entry.video.ThumbnailPath = obj.Name
 		}
 	}
 
-	if len(videosByBase) == 0 && signErr != nil {
+	if len(pairs) == 0 && signErr != nil {
 		return nil, fmt.Errorf("%w: %w", ErrStorageUnavailable, signErr)
 	}
 
-	videos := make([]gallery.Video, 0, len(videosByBase))
-	for _, video := range videosByBase {
-		videos = append(videos, *video)
+	videos := make([]gallery.Video, 0, len(pairs))
+	for _, entry := range pairs {
+		if len(entry.clips) == 0 {
+			videos = append(videos, entry.video)
+			continue
+		}
+		// Videos that differ only in extension share the thumbnail. The last by
+		// path keeps the plain name, which players know it by; the others carry
+		// their extension so that each name stays distinct.
+		slices.SortFunc(entry.clips, func(a, b gallery.Video) int {
+			return strings.Compare(a.VideoPath, b.VideoPath)
+		})
+		for i, clip := range entry.clips {
+			video := entry.video
+			video.Url, video.VideoPath = clip.Url, clip.VideoPath
+			if i < len(entry.clips)-1 {
+				video.Name += " (" + strings.TrimPrefix(filepath.Ext(clip.VideoPath), ".") + ")"
+			}
+			videos = append(videos, video)
+		}
 	}
 	sort.Slice(videos, func(i, j int) bool {
 		return naturalLess(videos[i].Name, videos[j].Name)

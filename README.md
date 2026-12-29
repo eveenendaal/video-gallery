@@ -222,6 +222,9 @@ The application assumes the Storage Bucket is stored as follows:
     * Video.ext (`.mp4`, `.m4v`, `.webm`, `.mov`, or `.avi`)
     * Video.jpg (optional thumbnail; `.jpeg` and `.png` also work)
 
+Videos that differ only in extension are all listed and share the thumbnail; all
+but the last by file name show the extension, as in `Video (mov)`.
+
 Here's a real example
 
 * Movies

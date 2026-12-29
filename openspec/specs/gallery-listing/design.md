@@ -36,8 +36,11 @@ same-named galleries merge. Changing the hash breaks every shared link. It was
 knowing:
 
 - An image without a video becomes an entry with a thumbnail and an empty URL.
-- `Film.mp4` and `Film.mov` in one folder are one video, and the last one
-  listed wins.
+- `Film.mp4` and `Film.mov` in one folder are two videos that share
+  `Film.jpg`: generating or clearing the thumbnail of one does it for both.
+  The last by path keeps the name `Film`, the one it had while the two were
+  listed as one, because players keep watch history by name. Adding a file
+  that sorts after it moves the plain name to the new one.
 - A `.png` beside a `.jpg` of the same name wins, because it is listed later.
   Generated thumbnails are always `.jpg` (see
   [thumbnail-generation](../thumbnail-generation/design.md)), so a hand-placed
